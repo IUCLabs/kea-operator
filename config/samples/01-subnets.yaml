@@ -1,6 +1,5 @@
 # Example pools: 10.0.13-17.0/24 each with a
-# .200-.220 pool, plus 10.0.25.0/24 with no pool (declared so relayed requests
-# are still serviced). routers .1, dns 192.0.2.15, next-server 192.0.2.19.
+# .200-.220 pool. routers .1, dns 192.0.2.15, next-server 192.0.2.19.
 apiVersion: kea.unkin.net/v1alpha1
 kind: KeaSubnet
 metadata:
@@ -75,17 +74,3 @@ spec:
   dnsServers: [192.0.2.15]
   domainName: example.com
   nextServer: 192.0.2.19
----
-# No pool: declared so relayed DHCP requests on this net are matched and get
-# options, but no dynamic address is allocated (subnet-mask derives from CIDR).
-apiVersion: kea.unkin.net/v1alpha1
-kind: KeaSubnet
-metadata:
-  name: net-198-18-25
-  namespace: dhcp-system
-spec:
-  clusterRef: pxe
-  subnet: 10.0.25.0/24
-  routers: [10.0.25.1]
-  dnsServers: [192.0.2.15]
-  domainName: example.com
