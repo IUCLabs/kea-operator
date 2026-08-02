@@ -1,0 +1,37 @@
+when:
+  - event: pull_request
+
+steps:
+  - name: build-operator
+    image: woodpeckerci/plugin-docker-buildx
+    backend_options:
+      kubernetes:
+        serviceAccountName: kea-operator-ci
+        resources:
+          requests:
+            memory: 512Mi
+            cpu: "1"
+          limits:
+            memory: 2Gi
+            cpu: "2"
+    settings:
+      repo: registry.example.com/example/kea-operator
+      dockerfile: Dockerfile.operator
+      dry_run: true
+
+  - name: build-api
+    image: woodpeckerci/plugin-docker-buildx
+    backend_options:
+      kubernetes:
+        serviceAccountName: kea-operator-ci
+        resources:
+          requests:
+            memory: 512Mi
+            cpu: "1"
+          limits:
+            memory: 2Gi
+            cpu: "2"
+    settings:
+      repo: registry.example.com/example/kea-api
+      dockerfile: Dockerfile.api
+      dry_run: true

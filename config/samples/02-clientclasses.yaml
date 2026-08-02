@@ -1,0 +1,21 @@
+# PXE boot classes matching the client architecture option (code 93), replacing
+# the "Legacy" and "UEFI-64" PXE classes.
+apiVersion: kea.unkin.net/v1alpha1
+kind: KeaClientClass
+metadata:
+  name: Legacy
+  namespace: dhcp-system
+spec:
+  clusterRef: pxe
+  archHex: ["0x0000"]
+  bootFileName: /undionly.kpxe
+---
+apiVersion: kea.unkin.net/v1alpha1
+kind: KeaClientClass
+metadata:
+  name: UEFI-64
+  namespace: dhcp-system
+spec:
+  clusterRef: pxe
+  archHex: ["0x0007", "0x0009"]
+  bootFileName: /ipxe.efi
