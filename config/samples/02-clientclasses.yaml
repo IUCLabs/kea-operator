@@ -1,9 +1,10 @@
 # PXE boot classes matching the client architecture option (code 93), replacing
-# the "Legacy" and "UEFI-64" PXE classes.
+# the "Legacy" and "UEFI-64" PXE classes. Object names must be RFC1123
+# (lowercase); the operator renders the kea client-class name from metadata.name.
 apiVersion: kea.unkin.net/v1alpha1
 kind: KeaClientClass
 metadata:
-  name: Legacy
+  name: legacy
   namespace: dhcp-system
 spec:
   clusterRef: pxe
@@ -13,7 +14,7 @@ spec:
 apiVersion: kea.unkin.net/v1alpha1
 kind: KeaClientClass
 metadata:
-  name: UEFI-64
+  name: uefi-64
   namespace: dhcp-system
 spec:
   clusterRef: pxe
