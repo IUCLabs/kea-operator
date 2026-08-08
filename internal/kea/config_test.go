@@ -237,6 +237,18 @@ func TestRenderCtrlAgent(t *testing.T) {
 	}
 }
 
+func TestEntrypointsHardenSocketDir(t *testing.T) {
+	// Kea 2.6+ rejects a socket dir "more relaxed than 750"; the emptyDir mount
+	// defaults to 0777, so the entrypoints must chmod it before exec'ing kea.
+	want := "chmod 0750 " + RunDir
+	if ep := EntrypointDHCP4(); !strings.Contains(ep, want) {
+		t.Errorf("dhcp4 entrypoint must %q, got:\n%s", want, ep)
+	}
+	if ep := EntrypointCtrlAgent(); !strings.Contains(ep, want) {
+		t.Errorf("ctrl-agent entrypoint must %q, got:\n%s", want, ep)
+	}
+}
+
 func TestControlSocketPathAllowedByKea(t *testing.T) {
 	if !strings.HasPrefix(CtrlSocketPath, "/var/run/kea/") {
 		t.Errorf("CtrlSocketPath %q must live under /var/run/kea (kea 2.6+ restriction)", CtrlSocketPath)

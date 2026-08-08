@@ -35,6 +35,7 @@ func EntrypointDHCP4() string {
 set -e
 ORD="${HOSTNAME##*-}"
 mkdir -p %[1]s
+chmod 0750 %[1]s
 sed "s/%[2]s/server${ORD}/g" %[3]s/kea-dhcp4.conf > %[4]s
 exec %[5]s -c %[4]s
 `, RunDir, ThisServerPlaceholder, ConfigDir, DHCP4ConfPath, DHCP4Bin)
@@ -45,6 +46,7 @@ func EntrypointCtrlAgent() string {
 	return fmt.Sprintf(`#!/bin/sh
 set -e
 mkdir -p %[1]s
+chmod 0750 %[1]s
 cp %[2]s/kea-ctrl-agent.conf %[3]s
 exec %[4]s -c %[3]s
 `, RunDir, ConfigDir, CtrlAgentConfPath, CtrlAgentBin)
