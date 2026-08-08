@@ -37,6 +37,15 @@ ORD="${HOSTNAME##*-}"
 mkdir -p %[1]s
 chmod 0750 %[1]s
 sed "s/%[2]s/server${ORD}/g" %[3]s/kea-dhcp4.conf > %[4]s
+# The HA hook resolves peer URL hostnames once at load; on a cold container
+# start the StatefulSet peer DNS records may not resolve yet, and kea exits
+# hard instead of retrying. Wait for the config to validate before starting.
+i=0
+until %[5]s -t %[4]s >/dev/null 2>&1; do
+  i=$((i+1))
+  if [ "$i" -ge 60 ]; then break; fi
+  sleep 2
+done
 exec %[5]s -c %[4]s
 `, RunDir, ThisServerPlaceholder, ConfigDir, DHCP4ConfPath, DHCP4Bin)
 }
