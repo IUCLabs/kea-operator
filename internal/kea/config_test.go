@@ -249,6 +249,17 @@ func TestEntrypointsHardenSocketDir(t *testing.T) {
 	}
 }
 
+func TestEntrypointWaitsForConfigToValidate(t *testing.T) {
+	// The dhcp4 entrypoint must gate startup on `kea-dhcp4 -t` so a cold-start
+	// HA peer DNS resolution failure retries instead of crash-looping.
+	ep := EntrypointDHCP4()
+	for _, want := range []string{"until " + DHCP4Bin + " -t " + DHCP4ConfPath, "exec " + DHCP4Bin + " -c " + DHCP4ConfPath} {
+		if !strings.Contains(ep, want) {
+			t.Errorf("dhcp4 entrypoint must contain %q, got:\n%s", want, ep)
+		}
+	}
+}
+
 func TestControlSocketPathAllowedByKea(t *testing.T) {
 	if !strings.HasPrefix(CtrlSocketPath, "/var/run/kea/") {
 		t.Errorf("CtrlSocketPath %q must live under /var/run/kea (kea 2.6+ restriction)", CtrlSocketPath)
