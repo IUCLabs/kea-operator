@@ -237,26 +237,41 @@ func TestRenderCtrlAgent(t *testing.T) {
 	}
 }
 
-func TestEntrypointsHardenSocketDir(t *testing.T) {
+func TestInitScriptHardensSocketDir(t *testing.T) {
 	// Kea 2.6+ rejects a socket dir "more relaxed than 750"; the emptyDir mount
-	// defaults to 0777, so the entrypoints must chmod it before exec'ing kea.
-	want := "chmod 0750 " + RunDir
-	if ep := EntrypointDHCP4(); !strings.Contains(ep, want) {
-		t.Errorf("dhcp4 entrypoint must %q, got:\n%s", want, ep)
-	}
-	if ep := EntrypointCtrlAgent(); !strings.Contains(ep, want) {
-		t.Errorf("ctrl-agent entrypoint must %q, got:\n%s", want, ep)
+	// defaults to 0777, so the initContainer must chmod it (via $RUN_DIR) before
+	// the main containers exec kea.
+	if s := InitScript(); !strings.Contains(s, `chmod 0750 "$RUN_DIR"`) {
+		t.Errorf("init script must chmod 0750 the run dir, got:\n%s", s)
 	}
 }
 
-func TestEntrypointWaitsForConfigToValidate(t *testing.T) {
-	// The dhcp4 entrypoint must gate startup on `kea-dhcp4 -t` so a cold-start
-	// HA peer DNS resolution failure retries instead of crash-looping.
-	ep := EntrypointDHCP4()
-	for _, want := range []string{"until " + DHCP4Bin + " -t " + DHCP4ConfPath, "exec " + DHCP4Bin + " -c " + DHCP4ConfPath} {
-		if !strings.Contains(ep, want) {
-			t.Errorf("dhcp4 entrypoint must contain %q, got:\n%s", want, ep)
+func TestInitScriptWaitsForConfigToValidate(t *testing.T) {
+	// The init script must gate startup on `kea-dhcp4 -t` so a cold-start HA peer
+	// DNS resolution failure retries (bounded) instead of crash-looping, and must
+	// fail loud after the cap so the kubelet restarts the initContainer.
+	s := InitScript()
+	for _, want := range []string{
+		`until "$DHCP4_BIN" -t "$DHCP4_CONF"`,
+		`"$i" -ge "$WAIT_ATTEMPTS"`,
+		"exit 1",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("init script must contain %q, got:\n%s", want, s)
 		}
+	}
+}
+
+func TestInitScriptIsInterpolationFree(t *testing.T) {
+	// The whole point of the refactor: the script is a static embedded file, not
+	// a Go-interpolated string. It must carry no fmt verbs and must derive the
+	// HA peer name from the pod ordinal via $POD_NAME.
+	s := InitScript()
+	if strings.Contains(s, "%[") || strings.Contains(s, "%s") || strings.Contains(s, "%d") {
+		t.Errorf("init script must not contain fmt verbs:\n%s", s)
+	}
+	if !strings.Contains(s, `ord="${POD_NAME##*-}"`) {
+		t.Errorf("init script must derive the ordinal from $POD_NAME, got:\n%s", s)
 	}
 }
 
