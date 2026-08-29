@@ -241,7 +241,17 @@ func hooks(in RenderInput) []hookLib {
 		"max-response-delay":  firstNonZero(ha.MaxResponseDelay, 60000),
 		"max-ack-delay":       firstNonZero(ha.MaxAckDelay, 5000),
 		"max-unacked-clients": firstNonZero(ha.MaxUnackedClients, 5),
-		"peers":               peers,
+		// With core multi-threading enabled (Kea 2.6 default) the HA hook would
+		// open a dedicated HTTP listener bound to this server's peer url address —
+		// here a per-pod ClusterIP (virtual, kube-proxy DNAT) that is not
+		// assignable on the pod, so the bind fails. Disable it so inbound HA
+		// traffic flows via kea-ctrl-agent, which binds 0.0.0.0:CtrlAgentPort;
+		// peers stay reachable at their ClusterIP:CtrlAgentPort via the per-pod Service.
+		"multi-threading": map[string]any{
+			"enable-multi-threading":  true,
+			"http-dedicated-listener": false,
+		},
+		"peers": peers,
 	}
 	libs = append(libs, hookLib{
 		Library:    HALibrary,
