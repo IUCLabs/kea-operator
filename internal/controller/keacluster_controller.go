@@ -23,8 +23,7 @@ import (
 // KeaClusterReconciler reconciles a KeaCluster.
 type KeaClusterReconciler struct {
 	client.Client
-	Scheme  *runtime.Scheme
-	Control *kea.ControlClient
+	Scheme *runtime.Scheme
 }
 
 // +kubebuilder:rbac:groups=kea.unkin.net,resources=keaclusters,verbs=get;list;watch;create;update;patch;delete
@@ -33,7 +32,6 @@ type KeaClusterReconciler struct {
 // +kubebuilder:rbac:groups=kea.unkin.net,resources=keaclientclasses,verbs=get;list;watch
 // +kubebuilder:rbac:groups=apps,resources=statefulsets,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=services;configmaps,verbs=get;list;watch;create;update;patch;delete
-// +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
 
 func (r *KeaClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	l := log.FromContext(ctx)
@@ -56,8 +54,6 @@ func (r *KeaClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	if err != nil {
 		return r.fail(ctx, &cluster, "WorkloadError", err)
 	}
-
-	r.reloadReadyPods(ctx, &cluster)
 
 	ready := sts.Status.ReadyReplicas
 	desired := int32(1)
@@ -207,13 +203,11 @@ func (r *KeaClusterReconciler) reconcileServices(ctx context.Context, c *v1alpha
 	// Headless service for stable per-pod DNS (ctrl-agent discovery).
 	headless := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: headlessName(c.Name), Namespace: c.Namespace}}
 	if _, err := ctrl.CreateOrUpdate(ctx, r.Client, headless, func() error {
-		headless.Labels = commonLabels(c.Name)
+		headless.Labels = mergeInto(headless.Labels, commonLabels(c.Name))
 		headless.Spec.ClusterIP = corev1.ClusterIPNone
 		headless.Spec.PublishNotReadyAddresses = true
 		headless.Spec.Selector = commonLabels(c.Name)
-		headless.Spec.Ports = []corev1.ServicePort{
-			{Name: "ctrl", Port: kea.CtrlAgentPort, Protocol: corev1.ProtocolTCP},
-		}
+		setPorts(headless, corev1.ServicePort{Name: "ctrl", Port: kea.CtrlAgentPort, TargetPort: intstrFromInt(kea.CtrlAgentPort), Protocol: corev1.ProtocolTCP})
 		return ctrl.SetControllerReference(c, headless, r.Scheme)
 	}); err != nil {
 		return err
@@ -231,13 +225,11 @@ func (r *KeaClusterReconciler) reconcileServices(ctx context.Context, c *v1alpha
 		ord := int(i)
 		peerSvc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: peerServiceName(c.Name, ord), Namespace: c.Namespace}}
 		if _, err := ctrl.CreateOrUpdate(ctx, r.Client, peerSvc, func() error {
-			peerSvc.Labels = commonLabels(c.Name)
+			peerSvc.Labels = mergeInto(peerSvc.Labels, commonLabels(c.Name))
 			peerSvc.Spec.Type = corev1.ServiceTypeClusterIP
 			peerSvc.Spec.PublishNotReadyAddresses = true
 			peerSvc.Spec.Selector = map[string]string{statefulSetPodNameLabel: podName(c.Name, ord)}
-			peerSvc.Spec.Ports = []corev1.ServicePort{
-				{Name: "ctrl", Port: kea.CtrlAgentPort, TargetPort: intstrFromInt(kea.CtrlAgentPort), Protocol: corev1.ProtocolTCP},
-			}
+			setPorts(peerSvc, corev1.ServicePort{Name: "ctrl", Port: kea.CtrlAgentPort, TargetPort: intstrFromInt(kea.CtrlAgentPort), Protocol: corev1.ProtocolTCP})
 			return ctrl.SetControllerReference(c, peerSvc, r.Scheme)
 		}); err != nil {
 			return err
@@ -247,8 +239,8 @@ func (r *KeaClusterReconciler) reconcileServices(ctx context.Context, c *v1alpha
 	// Anycast DHCP service (LoadBalancer via PureLB by default).
 	svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: serviceName(c.Name), Namespace: c.Namespace}}
 	_, err := ctrl.CreateOrUpdate(ctx, r.Client, svc, func() error {
-		svc.Labels = commonLabels(c.Name)
-		svc.Annotations = mergeAnnotations(c.Spec.Service)
+		svc.Labels = mergeInto(svc.Labels, commonLabels(c.Name))
+		svc.Annotations = mergeInto(svc.Annotations, mergeAnnotations(c.Spec.Service))
 		svc.Spec.Selector = commonLabels(c.Name)
 		svcType := c.Spec.Service.Type
 		if svcType == "" {
@@ -264,12 +256,35 @@ func (r *KeaClusterReconciler) reconcileServices(ctx context.Context, c *v1alpha
 		if svcType == corev1.ServiceTypeLoadBalancer || svcType == corev1.ServiceTypeNodePort {
 			svc.Spec.ExternalTrafficPolicy = corev1.ServiceExternalTrafficPolicyLocal
 		}
-		svc.Spec.Ports = []corev1.ServicePort{
-			{Name: "dhcp", Port: kea.DHCP4Port, Protocol: corev1.ProtocolUDP},
-		}
+		setPorts(svc, corev1.ServicePort{Name: "dhcp", Port: kea.DHCP4Port, TargetPort: intstrFromInt(kea.DHCP4Port), Protocol: corev1.ProtocolUDP})
 		return ctrl.SetControllerReference(c, svc, r.Scheme)
 	})
 	return err
+}
+
+// mergeInto sets src keys on dst without dropping keys owned by other
+// controllers (e.g. Rancher's field.cattle.io/publicEndpoints).
+func mergeInto(dst, src map[string]string) map[string]string {
+	if dst == nil && len(src) > 0 {
+		dst = make(map[string]string, len(src))
+	}
+	for k, v := range src {
+		dst[k] = v
+	}
+	return dst
+}
+
+// setPorts replaces the Service ports, keeping any apiserver-allocated
+// NodePort so a steady-state reconcile is a no-op.
+func setPorts(svc *corev1.Service, want ...corev1.ServicePort) {
+	for i := range want {
+		for _, have := range svc.Spec.Ports {
+			if have.Name == want[i].Name {
+				want[i].NodePort = have.NodePort
+			}
+		}
+	}
+	svc.Spec.Ports = want
 }
 
 func mergeAnnotations(s v1alpha1.ClusterServiceSpec) map[string]string {
@@ -405,29 +420,6 @@ func initEnv() []corev1.EnvVar {
 	}
 }
 
-// reloadReadyPods best-effort hot-reloads config on ready pods via the
-// ctrl-agent REST channel, analogous to bind-operator's rndc reconfig.
-func (r *KeaClusterReconciler) reloadReadyPods(ctx context.Context, c *v1alpha1.KeaCluster) {
-	if r.Control == nil {
-		return
-	}
-	var pods corev1.PodList
-	if err := r.List(ctx, &pods, client.InNamespace(c.Namespace), client.MatchingLabels(commonLabels(c.Name))); err != nil {
-		return
-	}
-	l := log.FromContext(ctx)
-	for i := range pods.Items {
-		p := &pods.Items[i]
-		if p.Status.PodIP == "" || !podReady(p) {
-			continue
-		}
-		url := fmt.Sprintf("http://%s:%d/", p.Status.PodIP, kea.CtrlAgentPort)
-		if err := r.Control.ConfigReload(ctx, url); err != nil {
-			l.V(1).Info("config-reload failed", "pod", p.Name, "err", err.Error())
-		}
-	}
-}
-
 func (r *KeaClusterReconciler) serviceIP(ctx context.Context, c *v1alpha1.KeaCluster) string {
 	var svc corev1.Service
 	if err := r.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: serviceName(c.Name)}, &svc); err != nil {
@@ -437,15 +429,6 @@ func (r *KeaClusterReconciler) serviceIP(ctx context.Context, c *v1alpha1.KeaClu
 		return svc.Status.LoadBalancer.Ingress[0].IP
 	}
 	return svc.Spec.ClusterIP
-}
-
-func podReady(p *corev1.Pod) bool {
-	for _, cond := range p.Status.Conditions {
-		if cond.Type == corev1.PodReady {
-			return cond.Status == corev1.ConditionTrue
-		}
-	}
-	return false
 }
 
 func (r *KeaClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
