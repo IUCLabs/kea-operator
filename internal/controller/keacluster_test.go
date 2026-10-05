@@ -315,6 +315,134 @@ func TestClusterRefFiltersSubnets(t *testing.T) {
 	}
 }
 
+// TestSteadyStateReconcileLeavesServicesAlone guards the reconcile hot-loop:
+// once the apiserver has defaulted the Services (NodePort, TargetPort) and
+// another controller has annotated one, a no-change reconcile must not write
+// any Service, since each write re-triggers the Owns(Service) watch.
+func TestSteadyStateReconcileLeavesServicesAlone(t *testing.T) {
+	scheme := testScheme(t)
+	cluster := newClusterFixture()
+	cluster.Spec.Service.IPAddressPool = "dhcp"
+	cl := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithStatusSubresource(&v1alpha1.KeaCluster{}).
+		WithObjects(withPeers(cluster)...).
+		Build()
+	r := &KeaClusterReconciler{Client: cl, Scheme: scheme}
+	ctx := context.Background()
+	req := ctrl.Request{NamespacedName: types.NamespacedName{Namespace: "dhcp-system", Name: "pxe"}}
+	if _, err := r.Reconcile(ctx, req); err != nil {
+		t.Fatalf("first reconcile: %v", err)
+	}
+
+	names := []string{"pxe", "pxe-headless", "pxe-peer-0", "pxe-peer-1"}
+	const foreign = "field.cattle.io/publicEndpoints"
+	versions := map[string]string{}
+	for _, name := range names {
+		var svc corev1.Service
+		if err := cl.Get(ctx, types.NamespacedName{Namespace: "dhcp-system", Name: name}, &svc); err != nil {
+			t.Fatal(err)
+		}
+		if svc.Spec.Ports[0].TargetPort.IntVal == 0 {
+			svc.Spec.Ports[0].TargetPort = intstrFromInt(int(svc.Spec.Ports[0].Port))
+		}
+		if name == "pxe" {
+			svc.Spec.Ports[0].NodePort = 31067
+			if svc.Annotations == nil {
+				svc.Annotations = map[string]string{}
+			}
+			svc.Annotations[foreign] = "[]"
+		}
+		if err := cl.Update(ctx, &svc); err != nil {
+			t.Fatal(err)
+		}
+		versions[name] = svc.ResourceVersion
+	}
+
+	if _, err := r.Reconcile(ctx, req); err != nil {
+		t.Fatalf("second reconcile: %v", err)
+	}
+	for _, name := range names {
+		var svc corev1.Service
+		if err := cl.Get(ctx, types.NamespacedName{Namespace: "dhcp-system", Name: name}, &svc); err != nil {
+			t.Fatal(err)
+		}
+		if svc.ResourceVersion != versions[name] {
+			t.Errorf("service %s updated on a no-change reconcile", name)
+		}
+		if name != "pxe" {
+			continue
+		}
+		if svc.Annotations[foreign] != "[]" {
+			t.Errorf("foreign annotation %s dropped: %v", foreign, svc.Annotations)
+		}
+		if svc.Annotations["purelb.io/service-group"] != "dhcp" {
+			t.Errorf("operator annotation missing: %v", svc.Annotations)
+		}
+		if svc.Spec.Ports[0].NodePort != 31067 {
+			t.Errorf("allocated NodePort not preserved: %d", svc.Spec.Ports[0].NodePort)
+		}
+	}
+}
+
+// TestRemovedServiceAnnotationIsDropped ensures annotations dropped from the
+// spec are removed from the Service while foreign annotations survive.
+func TestRemovedServiceAnnotationIsDropped(t *testing.T) {
+	scheme := testScheme(t)
+	cluster := newClusterFixture()
+	cluster.Spec.Service.IPAddressPool = "dhcp"
+	cluster.Spec.Service.Annotations = map[string]string{"example.com/x": "1"}
+	cl := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithStatusSubresource(&v1alpha1.KeaCluster{}).
+		WithObjects(withPeers(cluster)...).
+		Build()
+	r := &KeaClusterReconciler{Client: cl, Scheme: scheme}
+	ctx := context.Background()
+	key := types.NamespacedName{Namespace: "dhcp-system", Name: "pxe"}
+	req := ctrl.Request{NamespacedName: key}
+	if _, err := r.Reconcile(ctx, req); err != nil {
+		t.Fatalf("first reconcile: %v", err)
+	}
+
+	const foreign = "field.cattle.io/publicEndpoints"
+	var svc corev1.Service
+	if err := cl.Get(ctx, key, &svc); err != nil {
+		t.Fatal(err)
+	}
+	if svc.Annotations["example.com/x"] != "1" || svc.Annotations["purelb.io/service-group"] != "dhcp" {
+		t.Fatalf("operator annotations missing: %v", svc.Annotations)
+	}
+	svc.Annotations[foreign] = "[]"
+	if err := cl.Update(ctx, &svc); err != nil {
+		t.Fatal(err)
+	}
+
+	var kc v1alpha1.KeaCluster
+	if err := cl.Get(ctx, key, &kc); err != nil {
+		t.Fatal(err)
+	}
+	kc.Spec.Service.Annotations = nil
+	kc.Spec.Service.IPAddressPool = ""
+	if err := cl.Update(ctx, &kc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Reconcile(ctx, req); err != nil {
+		t.Fatalf("second reconcile: %v", err)
+	}
+	if err := cl.Get(ctx, key, &svc); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"example.com/x", "purelb.io/service-group", managedAnnotationsKey} {
+		if _, ok := svc.Annotations[k]; ok {
+			t.Errorf("stale annotation %s kept: %v", k, svc.Annotations)
+		}
+	}
+	if svc.Annotations[foreign] != "[]" {
+		t.Errorf("foreign annotation dropped: %v", svc.Annotations)
+	}
+}
+
 func contains(hay, needle string) bool {
 	return len(hay) >= len(needle) && (indexOf(hay, needle) >= 0)
 }
