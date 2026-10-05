@@ -3,7 +3,10 @@ package controller
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
+	"strings"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -240,7 +243,7 @@ func (r *KeaClusterReconciler) reconcileServices(ctx context.Context, c *v1alpha
 	svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: serviceName(c.Name), Namespace: c.Namespace}}
 	_, err := ctrl.CreateOrUpdate(ctx, r.Client, svc, func() error {
 		svc.Labels = mergeInto(svc.Labels, commonLabels(c.Name))
-		svc.Annotations = mergeInto(svc.Annotations, mergeAnnotations(c.Spec.Service))
+		svc.Annotations = syncManagedAnnotations(svc.Annotations, mergeAnnotations(c.Spec.Service))
 		svc.Spec.Selector = commonLabels(c.Name)
 		svcType := c.Spec.Service.Type
 		if svcType == "" {
@@ -272,6 +275,33 @@ func mergeInto(dst, src map[string]string) map[string]string {
 		dst[k] = v
 	}
 	return dst
+}
+
+const managedAnnotationsKey = "kea.unkin.net/managed-annotations"
+
+// syncManagedAnnotations applies want and removes keys this operator set
+// previously but no longer wants, leaving foreign keys untouched.
+func syncManagedAnnotations(have, want map[string]string) map[string]string {
+	if have == nil {
+		have = map[string]string{}
+	}
+	for _, k := range strings.Split(have[managedAnnotationsKey], ",") {
+		if _, ok := want[k]; !ok {
+			delete(have, k)
+		}
+	}
+	delete(have, managedAnnotationsKey)
+	keys := slices.Sorted(maps.Keys(want))
+	for _, k := range keys {
+		have[k] = want[k]
+	}
+	if len(keys) > 0 {
+		have[managedAnnotationsKey] = strings.Join(keys, ",")
+	}
+	if len(have) == 0 {
+		return nil
+	}
+	return have
 }
 
 // setPorts replaces the Service ports, keeping any apiserver-allocated

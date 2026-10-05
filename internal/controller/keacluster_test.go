@@ -385,6 +385,64 @@ func TestSteadyStateReconcileLeavesServicesAlone(t *testing.T) {
 	}
 }
 
+// TestRemovedServiceAnnotationIsDropped ensures annotations dropped from the
+// spec are removed from the Service while foreign annotations survive.
+func TestRemovedServiceAnnotationIsDropped(t *testing.T) {
+	scheme := testScheme(t)
+	cluster := newClusterFixture()
+	cluster.Spec.Service.IPAddressPool = "dhcp"
+	cluster.Spec.Service.Annotations = map[string]string{"example.com/x": "1"}
+	cl := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithStatusSubresource(&v1alpha1.KeaCluster{}).
+		WithObjects(withPeers(cluster)...).
+		Build()
+	r := &KeaClusterReconciler{Client: cl, Scheme: scheme}
+	ctx := context.Background()
+	key := types.NamespacedName{Namespace: "dhcp-system", Name: "pxe"}
+	req := ctrl.Request{NamespacedName: key}
+	if _, err := r.Reconcile(ctx, req); err != nil {
+		t.Fatalf("first reconcile: %v", err)
+	}
+
+	const foreign = "field.cattle.io/publicEndpoints"
+	var svc corev1.Service
+	if err := cl.Get(ctx, key, &svc); err != nil {
+		t.Fatal(err)
+	}
+	if svc.Annotations["example.com/x"] != "1" || svc.Annotations["purelb.io/service-group"] != "dhcp" {
+		t.Fatalf("operator annotations missing: %v", svc.Annotations)
+	}
+	svc.Annotations[foreign] = "[]"
+	if err := cl.Update(ctx, &svc); err != nil {
+		t.Fatal(err)
+	}
+
+	var kc v1alpha1.KeaCluster
+	if err := cl.Get(ctx, key, &kc); err != nil {
+		t.Fatal(err)
+	}
+	kc.Spec.Service.Annotations = nil
+	kc.Spec.Service.IPAddressPool = ""
+	if err := cl.Update(ctx, &kc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Reconcile(ctx, req); err != nil {
+		t.Fatalf("second reconcile: %v", err)
+	}
+	if err := cl.Get(ctx, key, &svc); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"example.com/x", "purelb.io/service-group", managedAnnotationsKey} {
+		if _, ok := svc.Annotations[k]; ok {
+			t.Errorf("stale annotation %s kept: %v", k, svc.Annotations)
+		}
+	}
+	if svc.Annotations[foreign] != "[]" {
+		t.Errorf("foreign annotation dropped: %v", svc.Annotations)
+	}
+}
+
 func contains(hay, needle string) bool {
 	return len(hay) >= len(needle) && (indexOf(hay, needle) >= 0)
 }
