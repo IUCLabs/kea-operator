@@ -3,7 +3,7 @@ when:
 
 steps:
   - name: build-operator
-    image: woodpeckerci/plugin-docker-buildx
+    image: registry.example.com/internal/plugin-docker-buildx:latest
     backend_options:
       kubernetes:
         serviceAccountName: kea-operator-ci
@@ -15,12 +15,13 @@ steps:
             memory: 2Gi
             cpu: "2"
     settings:
-      repo: registry.example.com/example/kea-operator
+      registry: registry.example.com
+      repo: registry.example.com/internal/kea-operator
       dockerfile: Dockerfile.operator
       dry_run: true
 
   - name: build-api
-    image: woodpeckerci/plugin-docker-buildx
+    image: registry.example.com/internal/plugin-docker-buildx:latest
     backend_options:
       kubernetes:
         serviceAccountName: kea-operator-ci
@@ -32,6 +33,7 @@ steps:
             memory: 2Gi
             cpu: "2"
     settings:
-      repo: registry.example.com/example/kea-api
+      registry: registry.example.com
+      repo: registry.example.com/internal/kea-api
       dockerfile: Dockerfile.api
       dry_run: true

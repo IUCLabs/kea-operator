@@ -35,8 +35,7 @@ const (
 
 	finalizer = "kea.unkin.net/finalizer"
 
-	defaultOperatorImage = "ghcr.io/iuclabs/kea-operator:latest"
-	defaultAPIImage      = "ghcr.io/iuclabs/kea-api:latest"
+	defaultAPIImage = "ghcr.io/iuclabs/kea-api:latest"
 )
 
 func headlessName(cluster string) string  { return cluster + "-headless" }
