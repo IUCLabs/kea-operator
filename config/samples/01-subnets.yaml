@@ -1,9 +1,9 @@
-# Example pools: 10.0.13-17.0/24 each with a
-# .200-.220 pool. routers .1, dns 192.0.2.15, next-server 192.0.2.19.
+# Example subnets 10.0.13-17.0/24, each with a .200-.220 pool, a router,
+# DNS server 192.0.2.15 and PXE next-server 192.0.2.19.
 apiVersion: kea.unkin.net/v1alpha1
 kind: KeaSubnet
 metadata:
-  name: net-198-18-13
+  name: net-10-0-13
   namespace: dhcp-system
 spec:
   clusterRef: pxe
@@ -18,7 +18,7 @@ spec:
 apiVersion: kea.unkin.net/v1alpha1
 kind: KeaSubnet
 metadata:
-  name: net-198-18-14
+  name: net-10-0-14
   namespace: dhcp-system
 spec:
   clusterRef: pxe
@@ -33,7 +33,7 @@ spec:
 apiVersion: kea.unkin.net/v1alpha1
 kind: KeaSubnet
 metadata:
-  name: net-198-18-15
+  name: net-10-0-15
   namespace: dhcp-system
 spec:
   clusterRef: pxe
@@ -48,7 +48,7 @@ spec:
 apiVersion: kea.unkin.net/v1alpha1
 kind: KeaSubnet
 metadata:
-  name: net-198-18-16
+  name: net-10-0-16
   namespace: dhcp-system
 spec:
   clusterRef: pxe
@@ -63,7 +63,7 @@ spec:
 apiVersion: kea.unkin.net/v1alpha1
 kind: KeaSubnet
 metadata:
-  name: net-198-18-17
+  name: net-10-0-17
   namespace: dhcp-system
 spec:
   clusterRef: pxe

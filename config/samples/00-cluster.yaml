@@ -18,7 +18,7 @@ spec:
     mode: hot-standby
   service:
     type: LoadBalancer
-    # Anycast address handed out by PureLB; router relays forward unicast here.
+    # Load-balancer address; DHCP relays forward unicast here.
     loadBalancerIP: 192.0.2.53
     ipAddressPool: dhcp-anycast
   resources:
