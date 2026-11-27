@@ -1,0 +1,10 @@
+defaultBaseImage: gcr.io/distroless/static-debian12:nonroot
+builds:
+  - id: kea-operator
+    main: ./cmd/operator
+    ldflags:
+      - -s -w
+  - id: kea-api
+    main: ./cmd/api
+    ldflags:
+      - -s -w

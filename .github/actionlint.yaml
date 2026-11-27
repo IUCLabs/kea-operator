@@ -1,0 +1,4 @@
+self-hosted-runner:
+  labels:
+    - iuclabs-k8s
+    - iuclabs-release

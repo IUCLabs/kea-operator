@@ -1,13 +1,8 @@
 # Kea DHCPv4 workload image (kea-dhcp4 + kea-ctrl-agent + HA/lease hooks).
-# ISC publishes no official Kea container, so we build our own from AlmaLinux,
-# which is already reachable through the Docker Hub mirror
-# (^library/almalinux). The kea packages come from EPEL; the HA hook
-# (libdhcp_ha.so) and lease_cmds hook ship open-source since Kea 2.4.
-#
-# NOTE: this build needs EPEL package access. If the CI build network cannot
-# reach EPEL mirrors, add an internal rpm mirror for EPEL (see repo README
-# follow-ups) and point dnf at it.
-FROM almalinux:9
+# ISC publishes no official Kea container, so this builds one from AlmaLinux 9
+# with the kea packages from EPEL; the HA hook (libdhcp_ha.so) and lease_cmds
+# hook ship open-source since Kea 2.4.
+FROM docker.io/library/almalinux:9
 
 RUN dnf -y install epel-release \
  && dnf -y install kea kea-hooks \

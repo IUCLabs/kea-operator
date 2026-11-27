@@ -10,7 +10,7 @@ metadata:
   namespace: dhcp-system
 spec:
   replicas: 2
-  image: registry.example.com/internal/kea:latest
+  image: ghcr.io/iuclabs/kea:latest
   domainName: example.com
   defaultLeaseTime: 1200
   maxLeaseTime: 86400

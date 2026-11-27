@@ -8,7 +8,7 @@ metadata:
   namespace: dhcp-system
 spec:
   replicas: 1
-  image: registry.example.com/internal/kea-api:latest
+  image: ghcr.io/iuclabs/kea-api:latest
   service:
     type: ClusterIP
     port: 8080

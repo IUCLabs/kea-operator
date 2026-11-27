@@ -1,0 +1,81 @@
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]*"]
+
+permissions: {}
+
+jobs:
+  release:
+    uses: IUCLabs/workflows/.github/workflows/release-go-image.yml@v0.1.1
+    permissions:
+      contents: read
+      packages: write
+    with:
+      main: ./cmd/operator
+
+  api:
+    needs: release
+    runs-on: iuclabs-release
+    permissions:
+      contents: read
+      packages: write
+    env:
+      KO_DOCKER_REPO: ghcr.io/iuclabs/kea-api
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # release artifacts must not be built from a cache a PR run could have written
+          cache: false
+      - run: |
+          go install github.com/google/ko@v0.19.1
+          go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
+          echo "TAG=${VERSION//\//-}" >> "${GITHUB_ENV}"
+        env:
+          GOTOOLCHAIN: auto
+      - run: echo "${GITHUB_TOKEN}" | crane auth login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: >-
+          ko build --push --bare --sbom=none --platform linux/amd64 --tags "${TAG}"
+          --image-label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}"
+          ./cmd/api
+      - run: crane tag "${KO_DOCKER_REPO}:${TAG}" latest
+
+  kea:
+    needs: release
+    # buildx needs a Docker daemon; the same runner builds it in ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/iuclabs/kea
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.kea
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          tags: |
+            ${{ env.IMAGE }}:${{ env.VERSION }}
+            ${{ env.IMAGE }}:latest
