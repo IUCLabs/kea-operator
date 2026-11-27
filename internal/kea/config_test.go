@@ -94,8 +94,8 @@ func TestRenderDHCP4ReferenceSemantics(t *testing.T) {
 		`"10.0.25.0/24"`,
 		`"10.0.13.200 - 10.0.13.220"`,
 		`"next-server": "192.0.2.19"`,
-		`"data": "192.0.2.15"`,   // domain-name-servers
-		`"data": "10.0.13.1"`,    // routers
+		`"data": "192.0.2.15"`,  // domain-name-servers
+		`"data": "10.0.13.1"`,   // routers
 		`"data": "example.com"`, // domain-name
 		`"boot-file-name": "/undionly.kpxe"`,
 		`"boot-file-name": "/ipxe.efi"`,
