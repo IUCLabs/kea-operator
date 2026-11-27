@@ -1,5 +1,5 @@
-# PXE boot classes matching the client architecture option (code 93), replacing
-# the "Legacy" and "UEFI-64" PXE classes. Object names must be RFC1123
+# PXE boot classes matching the client architecture option (code 93) for
+# legacy BIOS and UEFI-64 clients. Object names must be RFC1123
 # (lowercase); the operator renders the kea client-class name from metadata.name.
 apiVersion: kea.unkin.net/v1alpha1
 kind: KeaClientClass

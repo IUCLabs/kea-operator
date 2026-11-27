@@ -63,7 +63,7 @@ func commonLabels(cluster string) map[string]string {
 	}
 }
 
-// setReady sets the single "Ready" condition, mirroring bind-operator.
+// setReady sets the single "Ready" condition.
 func setReady(conds *[]metav1.Condition, gen int64, ok bool, reason, msg string) {
 	status := metav1.ConditionFalse
 	if ok {

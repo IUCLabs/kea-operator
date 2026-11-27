@@ -9,10 +9,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// referenceInput mirrors the ISC dhcpd config that must be fully representable:
-// subnets 10.0.13-17.0/24 (pool .200-.220, routers, dns .19.15, next-server
-// .19.19, domain example.com), plus 10.0.25.0/24 with no pool; the two PXE
-// arch classes; authoritative; ddns off.
+// referenceInput is a representative config: subnets 10.0.13-17.0/24 (pool
+// .200-.220, routers, dns 192.0.2.15, next-server 192.0.2.19, domain
+// example.com), plus 10.0.25.0/24 with no pool; the two PXE arch classes;
+// authoritative; ddns off.
 func referenceInput() RenderInput {
 	cluster := v1alpha1.KeaCluster{
 		ObjectMeta: metav1.ObjectMeta{Name: "pxe"},
@@ -94,8 +94,8 @@ func TestRenderDHCP4ReferenceSemantics(t *testing.T) {
 		`"10.0.25.0/24"`,
 		`"10.0.13.200 - 10.0.13.220"`,
 		`"next-server": "192.0.2.19"`,
-		`"data": "192.0.2.15"`,   // domain-name-servers
-		`"data": "10.0.13.1"`,    // routers
+		`"data": "192.0.2.15"`,  // domain-name-servers
+		`"data": "10.0.13.1"`,   // routers
 		`"data": "example.com"`, // domain-name
 		`"boot-file-name": "/undionly.kpxe"`,
 		`"boot-file-name": "/ipxe.efi"`,

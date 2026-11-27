@@ -20,7 +20,7 @@ import (
 )
 
 // KeaAPIReconciler spawns the REST API service that CRUDs KeaSubnet and
-// KeaClientClass CRs (a Terraform-friendly alternative to GitOps-managed CRs).
+// KeaClientClass CRs (an HTTP alternative to applying the CRs directly).
 type KeaAPIReconciler struct {
 	client.Client
 	Scheme *runtime.Scheme

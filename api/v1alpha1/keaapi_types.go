@@ -6,7 +6,7 @@ import (
 )
 
 // KeaAPISpec defines the REST API service that manages KeaSubnet and
-// KeaClientClass CRs (a Terraform-friendly alternative to GitOps-managed CRs).
+// KeaClientClass CRs (an HTTP alternative to applying the CRs directly).
 type KeaAPISpec struct {
 	// Replicas of the API server.
 	// +kubebuilder:default=1

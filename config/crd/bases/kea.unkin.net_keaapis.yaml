@@ -51,7 +51,7 @@ spec:
           spec:
             description: |-
               KeaAPISpec defines the REST API service that manages KeaSubnet and
-              KeaClientClass CRs (a Terraform-friendly alternative to GitOps-managed CRs).
+              KeaClientClass CRs (an HTTP alternative to applying the CRs directly).
             properties:
               affinity:
                 description: Affinity is a group of affinity scheduling rules.

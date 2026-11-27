@@ -1,10 +1,10 @@
 # kea-operator
 
 A Kubernetes operator that runs [ISC Kea](https://www.isc.org/kea/) DHCPv4
-servers, e.g. for PXE-booting physical
-hosts. Modelled on the sibling `bind-operator`.
+servers, e.g. for PXE-booting physical hosts, with hot-standby HA and a REST
+API for managing subnets and client classes.
 
-Namespace: `dhcp-system`. API group: `kea.unkin.net/v1alpha1`.
+API group: `kea.unkin.net/v1alpha1`.
 
 ## Custom resources
 
@@ -18,7 +18,7 @@ Namespace: `dhcp-system`. API group: `kea.unkin.net/v1alpha1`.
 The **KeaCluster** controller lists the matching subnets and client classes,
 renders a deterministic `kea-dhcp4.conf` (+ `kea-ctrl-agent.conf`) into a
 ConfigMap, and rolls the StatefulSet via a config-hash annotation stamped on the
-pod template (identical trick to bind-operator). Ready pods are additionally
+pod template. Ready pods are additionally
 hot-reloaded best-effort via the kea-ctrl-agent REST control channel
 (`config-reload`), analogous to `rndc reconfig`.
 
@@ -33,7 +33,7 @@ Load-balancing mode is also selectable via `spec.ha.mode`.
 
 Kea HA needs a **stable per-peer identity** (each server must know which peer it
 is, and peers reference each other by stable URL). That is exactly why this
-operator (like bind-operator) uses a **StatefulSet** rather than a bare
+operator uses a **StatefulSet** rather than a bare
 Deployment: pods get stable ordinals (`<cluster>-0`, `<cluster>-1`) and headless
 DNS, an initContainer derives `this-server-name` from the ordinal, and the peer
 URLs are DNS names (never pod IPs, so the config hash never loops).
@@ -47,19 +47,18 @@ peer DNS to resolve (`kea-dhcp4 -t`, failing loud after the cap so the kubelet
 restarts it). The main `kea-dhcp4` and `kea-ctrl-agent` containers then exec kea
 directly with no wrapper shell.
 
-### Anycast routing caveat (deployment follow-up)
+### Anycast routing caveat
 
-The DHCP `Service` is a `LoadBalancer` intended to receive a PureLB anycast IP;
+The DHCP `Service` is a `LoadBalancer` intended to receive an anycast IP;
 routers relay unicast to it. Under hot-standby the standby does not answer while
-the primary is up, so the anycast VIP should be pinned to the active peer. Pin
-it operationally (PureLB local traffic policy / active-peer endpoint selection)
-before production cutover. See follow-ups.
+the primary is up, so the anycast VIP should be pinned to the active peer
+(local traffic policy / active-peer endpoint selection).
 
 ## REST API (KeaAPI)
 
 A separate binary (`cmd/api`) spawned by the `KeaAPI` CRD. It is a Terraform-
 friendly CRUD facade over the `KeaSubnet` / `KeaClientClass` CRs — an
-alternative to GitOps-managed CRs. Contract:
+alternative to managing the CRs directly:
 
 - `PUT/GET/DELETE /api/v1/subnets/{name}` and `.../clientclasses/{name}`, plus
   list endpoints. Stable client-supplied IDs (the CR name, from the URL path).
@@ -69,28 +68,22 @@ alternative to GitOps-managed CRs. Contract:
 - Auth: bearer token (constant-time compare, fail-closed) from `KEA_API_TOKEN`,
   sourced from a k8s Secret the operator generates if absent (or pre-seeds).
 
-The Terraform provider is a **separate queued task**; the API is designed so
-wrapping it is trivial (full-object PUT, canonical GET, 404 semantics).
+The API is designed so a Terraform provider can wrap it trivially (full-object
+PUT, canonical GET, 404 semantics).
 
 ## Build & release
 
 - `make test` — `go test -race` over `./api/... ./internal/...`.
 - `make generate` — regenerates deepcopy, CRDs, RBAC, and the `install.yaml`
   bundle (all committed).
-- `make patch|minor|major` — tags `vX.Y.Z` and pushes; the tag triggers the
-  `.woodpecker/docker.yaml` image builds.
+- `make patch|minor|major` — publishes a GitHub release `vX.Y.Z` with generated
+  notes and pushes the tag, which builds and pushes the images.
 
-Images: `kea-operator` and `kea-api` are distroless Go binaries. The Kea
-workload image (`Dockerfile.kea`) is built from AlmaLinux (reachable via the
-Docker Hub mirror) + EPEL kea packages.
+Images (all on `linux/amd64`, tagged with the release and `latest`):
 
-## Follow-ups (not in this repo yet)
+- `ghcr.io/iuclabs/kea-operator` — the operator (distroless, built with ko).
+- `ghcr.io/iuclabs/kea-api` — the REST API (distroless, built with ko).
+- `ghcr.io/iuclabs/kea` — the Kea workload image (`Dockerfile.kea`), AlmaLinux 9
+  with the EPEL kea packages.
 
-- **Deployment**: a `kea-operator-ci` ServiceAccount for the CI
-  steps, and the operator deployment manifests.
-- **Mirrors**: the Kea image build pulls kea RPMs from EPEL; if the CI build
-  network cannot reach EPEL, add an internal rpm mirror (or vendor kea
-  yourself) and point `Dockerfile.kea` at it.
-- **terraform-provider-kea**: wrap the KeaAPI REST contract.
-- **Vault**: issue ephemeral API bearer tokens instead of a static k8s Secret.
-- **Anycast**: pin the anycast VIP to the active HA peer (PureLB tuning).
+Source: https://github.com/IUCLabs/kea-operator
