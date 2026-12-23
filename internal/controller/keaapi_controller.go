@@ -170,10 +170,9 @@ func (r *KeaAPIReconciler) reconcileDeployment(ctx context.Context, api *v1alpha
 				Tolerations:        api.Spec.Tolerations,
 				Affinity:           api.Spec.Affinity,
 				Containers: []corev1.Container{{
-					Name:    "kea-api",
-					Image:   image,
-					Command: []string{"kea-api"},
-					Ports:   []corev1.ContainerPort{{Name: "http", ContainerPort: port}},
+					Name:  "kea-api",
+					Image: image,
+					Ports: []corev1.ContainerPort{{Name: "http", ContainerPort: port}},
 					Env: []corev1.EnvVar{
 						{Name: "LISTEN_ADDR", Value: fmt.Sprintf(":%d", port)},
 						{Name: "TARGET_NAMESPACE", Value: api.Namespace},
